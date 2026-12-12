@@ -1,3 +1,4 @@
+
 package com.pms.backend.service.impl;
 
 import com.cloudinary.Cloudinary;
@@ -8,40 +9,75 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
-import java.util.HashMap;
 import java.util.Map;
+import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
 public class CloudinaryServiceImpl implements CloudinaryService {
+
     private final Cloudinary cloudinary;
 
     @Override
     public String uploadImage(MultipartFile file) {
-        try{
-            Map<?, ?> result = cloudinary.uploader().upload(file.getBytes(), ObjectUtils.emptyMap());
+        try {
+            Map<?, ?> result = cloudinary.uploader().upload(
+                    file.getBytes(),
+                    ObjectUtils.emptyMap()
+            );
+
             return result.get("secure_url").toString();
+
         } catch (IOException e) {
-            throw new RuntimeException(e);
+            throw new RuntimeException("Failed to upload image", e);
         }
     }
 
     @Override
     public String uploadResume(MultipartFile file) {
-        try{
+        try {
             String filename = file.getOriginalFilename();
-            Map<?, ?> result = cloudinary.uploader().upload(file.getBytes(), ObjectUtils.asMap(
-                    "resource_type", "raw",
-                    "folder", "pms/resumes",
-                    "use_filename", true,
-                    "unique_filename", true,
-                    "public_id", filename,
-                    "overwrite", true
-            ));
-            System.out.println("Result = " + result);
+
+            Map<?, ?> result = cloudinary.uploader().upload(
+                    file.getBytes(),
+                    ObjectUtils.asMap(
+                            "resource_type", "raw",
+                            "folder", "pms/resumes",
+                            "use_filename", true,
+                            "unique_filename", true,
+                            "public_id", filename,
+                            "overwrite", true
+                    )
+            );
+
             return result.get("secure_url").toString();
+
         } catch (IOException e) {
-            throw new RuntimeException(e);
+            throw new RuntimeException("Failed to upload resume", e);
+        }
+    }
+
+    @Override
+    public String uploadOfferLetter(MultipartFile file) {
+        try {
+            String publicId = UUID.randomUUID().toString();
+
+            Map<?, ?> result = cloudinary.uploader().upload(
+                    file.getBytes(),
+                    ObjectUtils.asMap(
+                            "resource_type", "raw",
+                            "folder", "pms/offer-letters",
+                            "public_id", publicId,
+                            "overwrite", false
+                    )
+            );
+
+            return result.get("secure_url").toString();
+
+        } catch (IOException e) {
+            throw new RuntimeException(
+                    "Failed to upload offer letter", e
+            );
         }
     }
 
@@ -52,33 +88,44 @@ public class CloudinaryServiceImpl implements CloudinaryService {
                 return;
             }
 
-            // Extract everything after "/upload/"
-            String publicId = url.substring(url.indexOf("/upload/") + "/upload/".length());
+            String marker = "/upload/";
+            int uploadIndex = url.indexOf(marker);
 
-            // Remove version (e.g. v1784457420/)
+            if (uploadIndex == -1) {
+                throw new IllegalArgumentException(
+                        "Invalid Cloudinary URL"
+                );
+            }
+
+            String publicId = url.substring(
+                    uploadIndex + marker.length()
+            );
+
+            // Remove version, for example v1784457420/
             publicId = publicId.replaceFirst("^v\\d+/", "");
 
-            // Remove query parameters if present
+            // Remove query parameters
             int queryIndex = publicId.indexOf("?");
             if (queryIndex != -1) {
                 publicId = publicId.substring(0, queryIndex);
             }
 
-            // Images should not include extension in public_id
+            // Image public IDs normally exclude their extension.
             if ("image".equals(resourceType)) {
                 publicId = publicId.replaceFirst("\\.[^.]+$", "");
             }
 
-            Map<String, Object> options = ObjectUtils.asMap(
-                    "resource_type", resourceType
+            Map<?, ?> result = cloudinary.uploader().destroy(
+                    publicId,
+                    ObjectUtils.asMap(
+                            "resource_type", resourceType
+                    )
             );
 
-            Map<?, ?> result = cloudinary.uploader().destroy(publicId, options);
-
-            System.out.println("Cloudinary Delete Response: " + result);
-
         } catch (IOException e) {
-            throw new RuntimeException("Failed to delete file from Cloudinary", e);
+            throw new RuntimeException(
+                    "Failed to delete file from Cloudinary", e
+            );
         }
     }
 }

@@ -1,18 +1,23 @@
+
 package com.pms.backend.config;
 
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import com.cloudinary.*;
 
-import java.util.HashMap;
-import java.util.Map;
+import com.cloudinary.Cloudinary;
 
 @Configuration
 public class CloudinaryConfig {
 
     @Bean
-    public Cloudinary cloudinary(){
-        return new Cloudinary(System.getenv("CLOUDINARY_URL"));
+    public Cloudinary cloudinary() {
+
+        String cloudinaryUrl = System.getenv("CLOUDINARY_URL");
+
+        if (cloudinaryUrl == null || cloudinaryUrl.isBlank()) {
+            cloudinaryUrl = "cloudinary://test:test@testcloud";
+        }
+
+        return new Cloudinary(cloudinaryUrl);
     }
 }

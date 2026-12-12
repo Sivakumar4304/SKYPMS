@@ -1,6 +1,8 @@
+
 package com.pms.backend.security;
 
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -21,6 +23,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 
+import java.util.Arrays;
 import java.util.List;
 
 @Configuration
@@ -31,6 +34,9 @@ public class SecurityConfig {
     private final JwtAuthenticationFilter jwtAuthenticationFilter;
     private final UserDetailsService userDetailsService;
 
+    @Value("${app.cors.allowed-origins}")
+    private String allowedOrigins;
+
     @Bean
     public PasswordEncoder passwordEncoder() {
         return new BCryptPasswordEncoder();
@@ -38,6 +44,7 @@ public class SecurityConfig {
 
     @Bean
     public AuthenticationProvider authenticationProvider() {
+
         DaoAuthenticationProvider authProvider =
                 new DaoAuthenticationProvider(userDetailsService);
 
@@ -53,16 +60,20 @@ public class SecurityConfig {
         return configuration.getAuthenticationManager();
     }
 
+    // =========================
+    // CORS Configuration
+    // =========================
+
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
 
         CorsConfiguration config = new CorsConfiguration();
 
         config.setAllowedOrigins(
-                List.of(
-                        "http://localhost:3000",
-                        "http://localhost:3001"
-                )
+                Arrays.stream(allowedOrigins.split(","))
+                        .map(String::trim)
+                        .filter(origin -> !origin.isEmpty())
+                        .toList()
         );
 
         config.setAllowedMethods(
@@ -87,6 +98,10 @@ public class SecurityConfig {
         return source;
     }
 
+    // =========================
+    // Security Filter Chain
+    // =========================
+
     @Bean
     public SecurityFilterChain securityFilterChain(
             HttpSecurity http) throws Exception {
@@ -103,6 +118,7 @@ public class SecurityConfig {
                         // =========================
                         // Authentication
                         // =========================
+
                         .requestMatchers("/api/auth/**")
                         .permitAll()
 
@@ -112,18 +128,21 @@ public class SecurityConfig {
                         // =========================
                         // Student Dashboard
                         // =========================
+
                         .requestMatchers("/dashboard/student/**")
                         .hasAnyRole("STUDENT", "ADMIN")
 
                         // =========================
                         // Admin Dashboard
                         // =========================
+
                         .requestMatchers("/dashboard/admin/**")
                         .hasRole("ADMIN")
 
                         // =========================
                         // Admin APIs
                         // =========================
+
                         .requestMatchers("/api/admin/**")
                         .hasRole("ADMIN")
 
@@ -131,7 +150,7 @@ public class SecurityConfig {
                         // Companies
                         // =========================
 
-                        // Anyone authenticated can view companies
+                        // Authenticated users can view companies
                         .requestMatchers(
                                 HttpMethod.GET,
                                 "/api/companies",
@@ -139,7 +158,7 @@ public class SecurityConfig {
                         )
                         .authenticated()
 
-                        // Only ADMIN can create/update/delete companies
+                        // Only ADMIN can create companies
                         .requestMatchers(
                                 HttpMethod.POST,
                                 "/api/companies",
@@ -147,6 +166,7 @@ public class SecurityConfig {
                         )
                         .hasRole("ADMIN")
 
+                        // Only ADMIN can update companies
                         .requestMatchers(
                                 HttpMethod.PUT,
                                 "/api/companies",
@@ -154,6 +174,7 @@ public class SecurityConfig {
                         )
                         .hasRole("ADMIN")
 
+                        // Only ADMIN can delete companies
                         .requestMatchers(
                                 HttpMethod.DELETE,
                                 "/api/companies",
@@ -178,8 +199,55 @@ public class SecurityConfig {
                         .hasRole("ADMIN")
 
                         // =========================
+                        // Interview APIs
+                        // =========================
+
+                        // Only ADMIN can schedule interviews
+                        .requestMatchers(
+                                HttpMethod.POST,
+                                "/api/interviews/**"
+                        )
+                        .hasRole("ADMIN")
+
+                        // Only ADMIN can reschedule or cancel interviews
+                        .requestMatchers(
+                                HttpMethod.PUT,
+                                "/api/interviews/**"
+                        )
+                        .hasRole("ADMIN")
+
+                        // Only ADMIN can view interviews by drive
+                        .requestMatchers(
+                                HttpMethod.GET,
+                                "/api/interviews/drive/**"
+                        )
+                        .hasRole("ADMIN")
+
+                        // Students and admins can access this endpoint
+                        .requestMatchers(
+                                HttpMethod.GET,
+                                "/api/interviews/student/**"
+                        )
+                        .hasAnyRole("STUDENT", "ADMIN")
+
+                        // Other interview GET endpoints
+                        .requestMatchers(
+                                HttpMethod.GET,
+                                "/api/interviews/**"
+                        )
+                        .authenticated()
+
+                        // =========================
+                        // Admin Audit Logs
+                        // =========================
+
+                        .requestMatchers("/admin/**")
+                        .hasRole("ADMIN")
+
+                        // =========================
                         // Everything else
                         // =========================
+
                         .anyRequest()
                         .authenticated()
                 )

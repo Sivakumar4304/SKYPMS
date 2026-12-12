@@ -1,3 +1,4 @@
+
 import axios from "axios";
 import { API_BASE_URL } from "@/constants";
 
@@ -9,6 +10,11 @@ const api = axios.create({
 });
 
 api.interceptors.request.use((config) => {
+    // Fix multipart PDF uploads
+    if (typeof FormData !== "undefined" && config.data instanceof FormData) {
+        delete config.headers["Content-Type"];
+    }
+
     if (typeof window !== "undefined") {
         const token = localStorage.getItem("ph_token");
         const isAuthEndpoint = config.url?.startsWith("/api/auth/");

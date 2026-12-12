@@ -745,7 +745,7 @@ export default function DriveDetailPage() {
                       }}
                   >
                     {drive.companyName ||
-                        drive.company}
+                        drive.company?.name}
                   </h1>
 
                   <p className="mt-0.5 text-[var(--muted)]">

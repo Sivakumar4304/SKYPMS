@@ -197,7 +197,7 @@ export default function DashboardPage() {
                   className="block rounded-xl border border-[var(--border)] p-3 transition-colors hover:border-[var(--primary)]"
                 >
                   <p className="text-sm font-medium text-[var(--foreground)]">
-                    {d.companyName || d.company}
+                    {d.companyName || d.company?.name}
                   </p>
                   <p className="text-xs text-[var(--muted)]">{d.role}</p>
                 </Link>
