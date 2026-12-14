@@ -1,15 +1,20 @@
-
 package com.pms.backend.service.impl;
 
 import com.pms.backend.service.EmailService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.MediaType;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.stereotype.Service;
+import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
 
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.List;
+import java.util.Map;
 
 @Service
 public class EmailServiceImpl implements EmailService {
@@ -20,21 +25,120 @@ public class EmailServiceImpl implements EmailService {
     @Value("${spring.mail.username}")
     private String sendFrom;
 
+    // EMAIL PROVIDER CONFIGURATION
+
+    @Value("${app.email.provider:smtp}")
+    private String emailProvider = "smtp";
+
+    @Value("${brevo.api.key:}")
+    private String brevoApiKey;
+
+    @Value("${brevo.sender.email:}")
+    private String brevoSenderEmail;
+
+    @Value("${brevo.sender.name:SKYPMS-PlacementHub}")
+    private String brevoSenderName;
+
     private static final DateTimeFormatter DATE_FORMATTER =
             DateTimeFormatter.ofPattern("dd MMM yyyy, hh:mm a");
 
+    // BREVO REST CLIENT
+
+    private final RestClient restClient = createRestClient();
+
+    private static RestClient createRestClient() {
+
+        SimpleClientHttpRequestFactory factory =
+                new SimpleClientHttpRequestFactory();
+
+        factory.setConnectTimeout(10000);
+        factory.setReadTimeout(15000);
+
+        return RestClient.builder()
+                .baseUrl("https://api.brevo.com/v3")
+                .requestFactory(factory)
+                .build();
+    }
+
+    // COMMON EMAIL DELIVERY METHOD
+
     private void sendEmail(String email, String subject, String body) {
+
+        if ("brevo".equalsIgnoreCase(emailProvider)) {
+            sendViaBrevo(email, subject, body);
+            return;
+        }
+
+        if ("smtp".equalsIgnoreCase(emailProvider)) {
+            sendViaSmtp(email, subject, body);
+            return;
+        }
+
+        throw new IllegalStateException("Unsupported email provider");
+    }
+
+    // SMTP EMAIL DELIVERY - LOCAL DEVELOPMENT
+
+    private void sendViaSmtp(String email, String subject, String body) {
+
         SimpleMailMessage message = new SimpleMailMessage();
+
         message.setFrom(sendFrom);
         message.setTo(email);
         message.setSubject(subject);
         message.setText(body);
+
         mailSender.send(message);
     }
 
+    // BREVO EMAIL DELIVERY - CLOUD PRODUCTION
+
+    private void sendViaBrevo(String email, String subject, String body) {
+
+        if (brevoApiKey == null || brevoApiKey.isBlank()) {
+            throw new IllegalStateException("Brevo API key is not configured");
+        }
+
+        if (brevoSenderEmail == null || brevoSenderEmail.isBlank()) {
+            throw new IllegalStateException("Brevo sender email is not configured");
+        }
+
+        Map<String, Object> request = Map.of(
+                "sender", Map.of(
+                        "name", brevoSenderName,
+                        "email", brevoSenderEmail
+                ),
+                "to", List.of(
+                        Map.of("email", email)
+                ),
+                "subject", subject,
+                "textContent", body
+        );
+
+        try {
+
+            restClient.post()
+                    .uri("/smtp/email")
+                    .header("api-key", brevoApiKey)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(request)
+                    .retrieve()
+                    .toBodilessEntity();
+
+        } catch (RestClientException exception) {
+
+            throw new IllegalStateException(
+                    "Email delivery failed through Brevo",
+                    exception
+            );
+        }
+    }
+
     // OTP EMAIL
+
     @Override
     public void sendOtp(String email, String otp) {
+
         sendEmail(
                 email,
                 "OTP Verification - Placement Management System",
@@ -45,6 +149,7 @@ public class EmailServiceImpl implements EmailService {
     }
 
     // NEW DRIVE EMAIL
+
     @Override
     public void sendNewDriveEmail(
             String email,
@@ -54,6 +159,7 @@ public class EmailServiceImpl implements EmailService {
             String jobLocation,
             LocalDateTime deadline
     ) {
+
         String formattedDeadline = deadline != null
                 ? deadline.format(DATE_FORMATTER)
                 : "Not specified";
@@ -84,6 +190,7 @@ public class EmailServiceImpl implements EmailService {
     }
 
     // SHORTLISTED EMAIL
+
     @Override
     public void sendShortlistedEmail(
             String email,
@@ -91,6 +198,7 @@ public class EmailServiceImpl implements EmailService {
             String companyName,
             String role
     ) {
+
         sendEmail(
                 email,
                 "Congratulations! You have been Shortlisted - " + companyName,
@@ -107,6 +215,7 @@ public class EmailServiceImpl implements EmailService {
     }
 
     // REJECTED EMAIL
+
     @Override
     public void sendRejectedEmail(
             String email,
@@ -114,6 +223,7 @@ public class EmailServiceImpl implements EmailService {
             String companyName,
             String role
     ) {
+
         sendEmail(
                 email,
                 "Application Update - " + companyName,
@@ -130,6 +240,7 @@ public class EmailServiceImpl implements EmailService {
     }
 
     // INTERVIEW EMAIL
+
     @Override
     public void sendInterviewEmail(
             String email,
@@ -138,6 +249,7 @@ public class EmailServiceImpl implements EmailService {
             String role,
             LocalDateTime interviewDate
     ) {
+
         String formattedDate = interviewDate != null
                 ? interviewDate.format(DATE_FORMATTER)
                 : "To be announced";
@@ -156,6 +268,7 @@ public class EmailServiceImpl implements EmailService {
     }
 
     // OFFER LETTER EMAIL
+
     @Override
     public void sendOfferLetterEmail(
             String email,
@@ -163,6 +276,7 @@ public class EmailServiceImpl implements EmailService {
             String companyName,
             String role
     ) {
+
         sendEmail(
                 email,
                 "Congratulations! Job Offer - " + companyName,
